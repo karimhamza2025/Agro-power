@@ -263,8 +263,7 @@ def brand():
     st.sidebar.markdown(
         '<div class="ap-brand">'
         '<div class="ap-logo">AP</div>'
-        '<div><div class="ap-brand-name">AGRO POWER</div>'
-        '<div class="ap-brand-sub">إدارة الأذونات والحسابات</div></div>'
+        '<div><div class="ap-brand-name">AGRO POWER</div></div>'
         "</div>",
         unsafe_allow_html=True,
     )

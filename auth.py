@@ -233,7 +233,6 @@ def login_screen():
             'display:grid;place-items:center;background:linear-gradient(135deg,#0d7a70,#16a394);'
             'color:#fff;font-weight:700;font-size:22px;box-shadow:0 10px 24px rgba(13,122,112,.35)">AP</div>'
             '<div style="font-size:1.6rem;font-weight:700;color:#0f172a;letter-spacing:.02em">AGRO POWER</div>'
-            '<div style="font-size:.9rem;color:#6b7688;margin-top:4px">برنامج إدارة الأذونات والحسابات</div>'
             "</div>",
             unsafe_allow_html=True,
         )
