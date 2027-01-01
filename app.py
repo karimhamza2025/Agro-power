@@ -1,71 +1,62 @@
+"""AGRO POWER — برنامج إدارة الأذونات والحسابات.
+
+نقطة البداية: تسجيل الدخول ثم القائمة الجانبية.
+"""
+
 import streamlit as st
-import database
+
+import auth
+import balances
+import constants
+import dashboard
+import db
 import parties
-import products
-import transactions
 import payments
+import products
 import reports
+import schema
+import settings_page
+import transactions
+import ui
 
+ui.page_config()
+ui.inject_css()
 
-st.set_page_config(
-    page_title="Agro Power",
-    page_icon="🚢",
-    layout="wide"
-)
+# ---------------------------------------------------------------- قاعدة البيانات
+try:
+    schema.ensure_schema()
+except db.DBNotConfigured:
+    ui.secrets_missing()
+    st.stop()
+except Exception as exc:
+    ui.connection_error(exc)
+    st.stop()
 
+# ---------------------------------------------------------------- تسجيل الدخول
+if not auth.current_user():
+    auth.login_screen()
+    st.stop()
 
-st.sidebar.title("🚢 AGRO POWER")
+# ---------------------------------------------------------------- التوجيه
+page = ui.sidebar()
 
-
-menu = st.sidebar.radio(
-    "القائمة الرئيسية",
-    [
-        "📊 الرئيسية",
-        "📥 الوارد",
-        "📤 الصادر",
-        "👥 العملاء والموردين",
-        "📦 الأصناف",
-        "💰 الواردات والمدفوعات",
-        "📋 التقارير",
-        "⚙️ الإعدادات"
-    ]
-)
-
-
-if menu == "👥 العملاء والموردين":
-
+if page == "dashboard":
+    dashboard.show()
+elif page == "in":
+    transactions.show(constants.T_IN)
+elif page == "out":
+    transactions.show(constants.T_OUT)
+elif page == "parties":
     parties.show()
-
-
-elif menu == "📦 الأصناف":
-
+elif page == "products":
     products.show()
-
-
-elif menu == "📥 الوارد":
-
-    transactions.show("📥 الوارد")
-
-
-elif menu == "📤 الصادر":
-
-    transactions.show("📤 الصادر")
-
-
-elif menu == "💰 الواردات والمدفوعات":
-
+elif page == "payments":
     payments.show()
-
-
-elif menu == "📋 التقارير":
-
+elif page == "balances":
+    balances.show()
+elif page == "reports":
     reports.show()
-
-
+elif page == "settings":
+    settings_page.show()
 else:
-
-    st.title("🚢 Agro Power")
-
-    st.write(
-        f"أنت الآن في: **{menu}**"
-    )
+    dashboard.show()

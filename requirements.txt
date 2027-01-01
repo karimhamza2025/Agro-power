@@ -1,4 +1,7 @@
-streamlit
-reportlab
-arabic-reshaper
-python-bidi
+streamlit>=1.30
+psycopg2-binary>=2.9.9
+reportlab>=3.6
+arabic-reshaper>=3.0.0
+python-bidi>=0.4.2
+openpyxl>=3.1
+pandas>=2.0

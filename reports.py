@@ -1,535 +1,264 @@
+"""التقارير: كشف حساب وحركة الأصناف (PDF وExcel)."""
+
+from datetime import date
+
+import pandas as pd
 import streamlit as st
-import sqlite3
-import arabic_reshaper
-from bidi.algorithm import get_display
-from reportlab.pdfgen import canvas
-from reportlab.pdfbase import pdfmetrics
-from reportlab.pdfbase.ttfonts import TTFont
+
+import constants
+import db
+import excel_utils
+import parties as parties_mod
+import pdf_utils
+import products as products_mod
+import ui
 
 
-def arabic_text(text):
-    if text is None:
-        return ""
+def _movements(party_id, start_date, end_date):
+    """حركات الحساب مرتبة بالتاريخ مع رصيد افتتاحي."""
+    tx_rows = db.query(
+        "SELECT t.transaction_date, t.permission_number, t.transaction_type, "
+        "COALESCE(SUM(ti.value), 0) AS total, t.id "
+        "FROM transactions t LEFT JOIN transaction_items ti ON ti.transaction_id = t.id "
+        "WHERE t.party_id = %s "
+        "GROUP BY t.id, t.transaction_date, t.permission_number, t.transaction_type "
+        "ORDER BY t.transaction_date, t.id",
+        (party_id,),
+    )
+    pay_rows = db.query(
+        "SELECT pm.payment_date, pm.payment_type, pm.amount, pm.id, t.permission_number "
+        "FROM payments pm LEFT JOIN transactions t ON t.id = pm.transaction_id "
+        "WHERE pm.party_id = %s ORDER BY pm.payment_date, pm.id",
+        (party_id,),
+    )
 
-    text = str(text)
-    reshaped = arabic_reshaper.reshape(text)
-    return get_display(reshaped)
-def get_parties():
-    connection = sqlite3.connect("agro_power.db")
+    all_moves = []
+    for row in tx_rows:
+        movement_date, permission_number, tx_type, value = row[0], row[1], row[2], float(row[3] or 0)
+        debit = value if tx_type == constants.T_OUT else 0.0
+        credit = value if tx_type == constants.T_IN else 0.0
+        all_moves.append({
+            "date": movement_date,
+            "description": f"إذن {tx_type} رقم {permission_number}",
+            "debit": debit,
+            "credit": credit,
+            "sort": (movement_date, 0, row[4]),
+        })
 
-    data = connection.execute("""
-        SELECT id, name, party_type
-        FROM parties
-        ORDER BY name
-    """).fetchall()
+    for row in pay_rows:
+        movement_date, pay_type, amount = row[0], row[1], float(row[2] or 0)
+        debit = amount if pay_type == constants.PAY_PAID else 0.0
+        credit = amount if pay_type == constants.PAY_RECEIVED else 0.0
+        description = f"حركة مالية - {pay_type}"
+        if row[4]:
+            description += f" (إذن {row[4]})"
+        all_moves.append({
+            "date": movement_date,
+            "description": description,
+            "debit": debit,
+            "credit": credit,
+            "sort": (movement_date, 1, row[3]),
+        })
 
-    connection.close()
+    all_moves.sort(key=lambda item: item["sort"])
 
-    return data
-
-
-def get_products():
-    connection = sqlite3.connect("agro_power.db")
-
-    data = connection.execute("""
-        SELECT id, name, unit
-        FROM products
-        ORDER BY name
-    """).fetchall()
-
-    connection.close()
-
-    return data
-def get_statement(party_id, start_date, end_date):
-    connection = sqlite3.connect("agro_power.db")
-
-    transactions = connection.execute("""
-        SELECT
-            t.transaction_date,
-            t.permission_number,
-            t.transaction_type,
-            ti.value
-        FROM transactions t
-        JOIN transaction_items ti
-            ON t.id = ti.transaction_id
-        WHERE t.party_id = ?
-        AND t.transaction_date BETWEEN ? AND ?
-        ORDER BY t.transaction_date, t.id
-    """, (
-        party_id,
-        start_date,
-        end_date
-    )).fetchall()
-
-    payments = connection.execute("""
-        SELECT
-            payment_date,
-            payment_type,
-            amount
-        FROM payments
-        WHERE party_id = ?
-        AND payment_date BETWEEN ? AND ?
-        ORDER BY payment_date, id
-    """, (
-        party_id,
-        start_date,
-        end_date
-    )).fetchall()
-
-    connection.close()
-
+    opening = 0.0
     movements = []
-
-    for row in transactions:
-        transaction_date = row[0]
-        permission_number = row[1]
-        transaction_type = row[2]
-        value = row[3]
-
-        if transaction_type == "📤 الصادر":
-            debit = value
-            credit = 0
-        else:
-            debit = 0
-            credit = value
-
-        movements.append({
-            "date": transaction_date,
-            "description": f"إذن {permission_number} - {transaction_type}",
-            "debit": debit,
-            "credit": credit
-        })
-
-    for row in payments:
-        payment_date = row[0]
-        payment_type = row[1]
-        amount = row[2]
-
-        if payment_type == "وارد":
-            debit = 0
-            credit = amount
-        else:
-            debit = amount
-            credit = 0
-
-        movements.append({
-            "date": payment_date,
-            "description": f"حركة مالية - {payment_type}",
-            "debit": debit,
-            "credit": credit
-        })
-
-    movements.sort(key=lambda x: x["date"])
-
-    balance = 0
-
-    for movement in movements:
-        balance += movement["debit"]
-        balance -= movement["credit"]
+    balance = 0.0
+    for movement in all_moves:
+        if movement["date"] < start_date:
+            opening += movement["debit"] - movement["credit"]
+            continue
+        if movement["date"] > end_date:
+            continue
+        balance += movement["debit"] - movement["credit"]
+        movement = dict(movement)
         movement["balance"] = balance
+        movements.append(movement)
 
-    return movements
-
-
-def get_product_movements(product_id, start_date, end_date):
-    connection = sqlite3.connect("agro_power.db")
-
-    data = connection.execute("""
-        SELECT
-            t.transaction_date,
-            t.permission_number,
-            t.transaction_type,
-            p.name,
-            ti.quantity,
-            ti.price,
-            ti.value
-        FROM transactions t
-        JOIN parties p
-            ON t.party_id = p.id
-        JOIN transaction_items ti
-            ON t.id = ti.transaction_id
-        WHERE ti.product_id = ?
-        AND t.transaction_date BETWEEN ? AND ?
-        ORDER BY t.transaction_date, t.id
-    """, (
-        product_id,
-        start_date,
-        end_date
-    )).fetchall()
-
-    connection.close()
-
-    return data
+    return opening, movements
 
 
-def create_pdf(title, headers, rows, filename):
-    pdfmetrics.registerFont(
-        TTFont(
-            "Arial",
-            r"C:\Windows\Fonts\arial.ttf"
-        )
-    )
-
-    pdf = canvas.Canvas(filename)
-
-    width, height = pdf._pagesize
-
-    y = height - 40
-
-    pdf.setFont("Arial", 12)
-
-    pdf.drawRightString(
-        width - 40,
-        y,
-        arabic_text(title)
-    )
-
-    y -= 40
-
-    column_count = len(headers)
-    column_width = (width - 80) / column_count
-    row_height = 25
-
-    for row in [headers] + rows:
-
-        x = 40
-
-        for cell in row:
-
-            pdf.rect(
-                x,
-                y - row_height,
-                column_width,
-                row_height
-            )
-
-            pdf.setFont("Arial", 8)
-
-            pdf.drawCentredString(
-                x + column_width / 2,
-                y - 17,
-                arabic_text(cell)
-            )
-
-            x += column_width
-
-        y -= row_height
-
-        if y < 50:
-            pdf.showPage()
-            pdf.setFont("Arial", 8)
-            y = height - 40
-    pdf.setFont("Arial", 10)
-    pdf.drawRightString(
-        width - 40,
-        y - 20,
-        arabic_text("إجمالي كشف الحساب")
-    )
-    pdf.save()
-
-
-def account_statement_report():
+def account_statement():
     st.subheader("💰 كشف حساب")
 
-    parties = get_parties()
-
-    if not parties:
+    rows = parties_mod.list_parties(active_only=False)
+    if not rows:
         st.warning("لا توجد حسابات مسجلة.")
         return
 
-    party_names = [
-        party[1]
-        for party in parties
-    ]
-
-    selected_party = st.selectbox(
-        "اختر العميل / المورد",
-        party_names
-    )
-
-    selected_party_data = next(
-        party
-        for party in parties
-        if party[1] == selected_party
-    )
+    names = {f"{row['name']} — {row['party_type']}": row["id"] for row in rows}
+    choice = st.selectbox("اختر العميل / المورد", list(names.keys()), key="statement_party")
+    party_id = names[choice]
 
     col1, col2 = st.columns(2)
-
     with col1:
         start_date = st.date_input(
-            "من تاريخ",
-            key="statement_start_date"
+            "من تاريخ", value=date.today().replace(day=1), format="DD/MM/YYYY", key="statement_from"
         )
-
     with col2:
-        end_date = st.date_input(
-            "إلى تاريخ",
-            key="statement_end_date"
-        )
+        end_date = st.date_input("إلى تاريخ", value=date.today(), format="DD/MM/YYYY", key="statement_to")
 
     if start_date > end_date:
-        st.error(
-            "تاريخ البداية يجب أن يكون قبل تاريخ النهاية."
-        )
+        st.error("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.")
         return
 
-    movements = get_statement(
-        selected_party_data[0],
-        start_date.strftime("%Y-%m-%d"),
-        end_date.strftime("%Y-%m-%d")
+    opening, movements = _movements(party_id, start_date, end_date)
+
+    st.markdown(
+        f"**الرصيد الافتتاحي في {ui.fmt_date(start_date)}: {ui.money(opening)}**"
+        " — موجب يعني مبلغ لنا، وسالب يعني مبلغ علينا."
     )
 
     if not movements:
-        st.info(
-            "لا توجد حركات لهذا الحساب في الفترة المحددة."
-        )
-        return
-
-    st.divider()
-
-    st.subheader(
-        f"📋 كشف حساب: {selected_party}"
-    )
-
-    total_debit = 0
-    total_credit = 0
-
-    for movement in movements:
-
-        total_debit += movement["debit"]
-        total_credit += movement["credit"]
-
-        st.write(
-            f"**{movement['date']}** | "
-            f"{movement['description']} | "
-            f"مدين: **{movement['debit']:,.2f}** | "
-            f"دائن: **{movement['credit']:,.2f}** | "
-            f"الرصيد: **{movement['balance']:,.2f}**"
-        )
-
-    final_balance = total_debit - total_credit
-
-    st.divider()
-
-    st.write(
-        f"🔵 **إجمالي المدين:** {total_debit:,.2f}"
-    )
-
-    st.write(
-        f"🟢 **إجمالي الدائن:** {total_credit:,.2f}"
-    )
-
-    st.write(
-        f"💰 **الرصيد النهائي:** {final_balance:,.2f}"
-    )
-
-    pdf_rows = []
-
-    for movement in movements:
-        pdf_rows.append([
-            movement["date"],
-            movement["description"],
-            f"{movement['debit']:,.2f}",
-            f"{movement['credit']:,.2f}",
-            f"{movement['balance']:,.2f}"
+        st.info("لا توجد حركات لهذا الحساب في الفترة المحددة.")
+        closing = opening
+    else:
+        table = pd.DataFrame([
+            {
+                "التاريخ": ui.fmt_date(m["date"]),
+                "البيان": m["description"],
+                "مدين": m["debit"],
+                "دائن": m["credit"],
+                "الرصيد": m["balance"],
+            }
+            for m in movements
         ])
-    pdf_rows.append([
-        "",
-        "الإجمالي",
-        f"{total_debit:,.2f}",
-        f"{total_credit:,.2f}",
-        f"{final_balance:,.2f}"
-    ])
-    filename = "account_statement.pdf"
-
-    create_pdf(
-        f"كشف حساب - {selected_party}",
-        [
-            "التاريخ",
-            "البيان",
-            "مدين",
-            "دائن",
-            "الرصيد"
-        ],
-        pdf_rows,
-        filename
-    )
-
-    with open(filename, "rb") as file:
-        st.download_button(
-            "📄 تحميل كشف الحساب PDF",
-            data=file,
-            file_name=filename,
-            mime="application/pdf"
+        st.dataframe(
+            table,
+            hide_index=True,
+            column_config={
+                "مدين": st.column_config.NumberColumn(format="%.2f"),
+                "دائن": st.column_config.NumberColumn(format="%.2f"),
+                "الرصيد": st.column_config.NumberColumn(format="%.2f"),
+            },
         )
+        closing = movements[-1]["balance"]
+
+    total_debit = sum(m["debit"] for m in movements)
+    total_credit = sum(m["credit"] for m in movements)
+
+    col1, col2, col3 = st.columns(3)
+    col1.metric("إجمالي المدين", ui.money(total_debit))
+    col2.metric("إجمالي الدائن", ui.money(total_credit))
+    col3.metric("الرصيد الختامي", ui.money(closing))
+
+    pdf_rows = [
+        [ui.fmt_date(m["date"]), m["description"], ui.money(m["debit"]), ui.money(m["credit"]), ui.money(m["balance"])]
+        for m in movements
+    ]
+    footers = [
+        ["", "الإجمالي", ui.money(total_debit), ui.money(total_credit), ui.money(closing)],
+    ]
+    pdf_bytes = pdf_utils.table_pdf(
+        f"كشف حساب — {choice.split(' — ')[0]}",
+        ["التاريخ", "البيان", "مدين", "دائن", "الرصيد"],
+        pdf_rows,
+        subtitle=(
+            f"من {ui.fmt_date(start_date)} إلى {ui.fmt_date(end_date)}   |   "
+            f"الرصيد الافتتاحي: {ui.money(opening)}"
+        ),
+        footers=footers,
+        landscape=False,
+        size=8.5,
+    )
+    xlsx_bytes = excel_utils.table_xlsx(
+        "كشف حساب",
+        ["التاريخ", "البيان", "مدين", "دائن", "الرصيد"],
+        pdf_rows + [["", "الإجمالي", total_debit, total_credit, closing]],
+        title=f"كشف حساب — {choice} ({ui.fmt_date(start_date)} إلى {ui.fmt_date(end_date)})",
+    )
+    ui.download_buttons(pdf_bytes, xlsx_bytes, f"كشف_حساب_{ui.fmt_date(end_date)}")
 
 
-def product_movement_report():
+def product_movement():
     st.subheader("📦 حركة الأصناف")
 
-    products = get_products()
-
-    if not products:
+    rows = products_mod.list_products(active_only=False)
+    if not rows:
         st.warning("لا توجد أصناف مسجلة.")
         return
 
-    product_names = [
-        product[1]
-        for product in products
-    ]
-
-    selected_product = st.selectbox(
-        "اختر الصنف",
-        product_names
-    )
-
-    selected_product_data = next(
-        product
-        for product in products
-        if product[1] == selected_product
-    )
+    names = {f"{row['name']} ({row['unit']})": row["id"] for row in rows}
+    choice = st.selectbox("اختر الصنف", list(names.keys()), key="movement_product")
+    product_id = names[choice]
 
     col1, col2 = st.columns(2)
-
     with col1:
-        start_date = st.date_input(
-            "من تاريخ",
-            key="product_start_date"
-        )
-
+        start_date = st.date_input("من تاريخ", value=date.today().replace(day=1), format="DD/MM/YYYY", key="movement_from")
     with col2:
-        end_date = st.date_input(
-            "إلى تاريخ",
-            key="product_end_date"
-        )
+        end_date = st.date_input("إلى تاريخ", value=date.today(), format="DD/MM/YYYY", key="movement_to")
 
     if start_date > end_date:
-        st.error(
-            "تاريخ البداية يجب أن يكون قبل تاريخ النهاية."
-        )
+        st.error("تاريخ البداية يجب أن يكون قبل تاريخ النهاية.")
         return
 
-    movements = get_product_movements(
-        selected_product_data[0],
-        start_date.strftime("%Y-%m-%d"),
-        end_date.strftime("%Y-%m-%d")
+    data = db.query(
+        "SELECT t.transaction_date, t.permission_number, t.transaction_type, p.name, ti.quantity, ti.price, ti.value "
+        "FROM transactions t JOIN parties p ON p.id = t.party_id "
+        "JOIN transaction_items ti ON ti.transaction_id = t.id "
+        "WHERE ti.product_id = %s AND t.transaction_date BETWEEN %s AND %s "
+        "ORDER BY t.transaction_date, t.id",
+        (product_id, start_date, end_date),
     )
 
-    if not movements:
-        st.info(
-            "لا توجد حركة لهذا الصنف في الفترة المحددة."
-        )
+    if not data:
+        st.info("لا توجد حركة لهذا الصنف في الفترة المحددة.")
         return
 
-    st.divider()
-
-    st.subheader(
-        f"📋 حركة الصنف: {selected_product}"
-    )
-
-    total_in = 0
-    total_out = 0
-
-    pdf_rows = []
-
-    for movement in movements:
-
-        transaction_type = movement[2]
-
-        if transaction_type == "📥 الوارد":
-            movement_name = "وارد"
-            total_in += movement[4]
+    total_in = 0.0
+    total_out = 0.0
+    table_rows = []
+    for row in data:
+        movement_name = "وارد" if row[2] == constants.T_IN else "صادر"
+        if row[2] == constants.T_IN:
+            total_in += float(row[4] or 0)
         else:
-            movement_name = "صادر"
-            total_out += movement[4]
+            total_out += float(row[4] or 0)
+        table_rows.append({
+            "التاريخ": ui.fmt_date(row[0]),
+            "رقم الإذن": row[1],
+            "الحركة": movement_name,
+            "العميل/المورد": row[3],
+            "الكمية": float(row[4] or 0),
+            "السعر": float(row[5] or 0),
+            "القيمة": float(row[6] or 0),
+        })
 
-        st.write(
-            f"**{movement[0]}** | "
-            f"إذن: **{movement[1]}** | "
-            f"{movement_name} | "
-            f"{movement[3]} | "
-            f"الكمية: **{movement[4]}** | "
-            f"السعر: **{movement[5]:,.2f}** | "
-            f"القيمة: **{movement[6]:,.2f}**"
-        )
-
-        pdf_rows.append([
-            movement[0],
-            movement[1],
-            movement_name,
-            movement[3],
-            str(movement[4]),
-            f"{movement[5]:,.2f}",
-            f"{movement[6]:,.2f}"
-        ])
-
+    st.dataframe(table_rows, hide_index=True)
     balance = total_in - total_out
-    pdf_rows.append([
-        "",
-        "",
-        "الإجمالي",
-        "",
-        f"{total_in:,.2f}",
-        f"{total_out:,.2f}",
-        f"{balance:,.2f}"
-    ])
-    st.divider()
+    col1, col2, col3 = st.columns(3)
+    col1.metric("إجمالي الوارد", ui.qty(total_in))
+    col2.metric("إجمالي الصادر", ui.qty(total_out))
+    col3.metric("صافي الحركة", ui.qty(balance))
 
-    st.write(
-        f"📥 **إجمالي الوارد:** {total_in:,.2f}"
-    )
-
-    st.write(
-        f"📤 **إجمالي الصادر:** {total_out:,.2f}"
-    )
-
-    st.write(
-        f"📦 **رصيد الصنف:** {balance:,.2f}"
-    )
-
-    filename = "product_movement.pdf"
-
-    create_pdf(
-        f"حركة الصنف - {selected_product}",
-        [
-            "التاريخ",
-            "رقم الإذن",
-            "الحركة",
-            "العميل/المورد",
-            "الكمية",
-            "السعر",
-            "القيمة"
-        ],
+    pdf_rows = [
+        [r["التاريخ"], r["رقم الإذن"], r["الحركة"], r["العميل/المورد"], ui.qty(r["الكمية"]), ui.money(r["السعر"]), ui.money(r["القيمة"])]
+        for r in table_rows
+    ]
+    footers = [["", "", "الإجمالي", "", ui.qty(total_in), ui.qty(total_out), ui.money(balance)]]
+    pdf_bytes = pdf_utils.table_pdf(
+        f"حركة الصنف — {choice}",
+        ["التاريخ", "رقم الإذن", "الحركة", "العميل/المورد", "الكمية", "السعر", "القيمة"],
         pdf_rows,
-        filename
+        subtitle=f"من {ui.fmt_date(start_date)} إلى {ui.fmt_date(end_date)}",
+        footers=footers,
+        landscape=True,
     )
-
-    with open(filename, "rb") as file:
-        st.download_button(
-            "📄 تحميل حركة الصنف PDF",
-            data=file,
-            file_name=filename,
-            mime="application/pdf"
-        )
+    xlsx_bytes = excel_utils.table_xlsx(
+        "حركة الأصناف",
+        ["التاريخ", "رقم الإذن", "الحركة", "العميل/المورد", "الكمية", "السعر", "القيمة"],
+        [[r["التاريخ"], r["رقم الإذن"], r["الحركة"], r["العميل/المورد"], r["الكمية"], r["السعر"], r["القيمة"]] for r in table_rows]
+        + [["", "", "الإجمالي", "", total_in, total_out, balance]],
+        title=f"حركة الصنف — {choice}",
+    )
+    ui.download_buttons(pdf_bytes, xlsx_bytes, f"حركة_صنف_{ui.fmt_date(end_date)}")
 
 
 def show():
-
     st.header("📋 التقارير")
-
-    report_type = st.radio(
-        "نوع التقرير",
-        [
-            "💰 كشف حساب",
-            "📦 حركة الأصناف"
-        ],
-        horizontal=True
-    )
-
-    st.divider()
-
-    if report_type == "💰 كشف حساب":
-        account_statement_report()
-
-    else:
-        product_movement_report()
+    tab1, tab2 = st.tabs(["💰 كشف حساب", "📦 حركة الأصناف"])
+    with tab1:
+        account_statement()
+    with tab2:
+        product_movement()
