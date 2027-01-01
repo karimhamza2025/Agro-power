@@ -76,7 +76,7 @@ def delete_payment(payment_id):
 
 
 def show():
-    st.header("💰 الواردات والمدفوعات")
+    ui.page_header("payments", "الواردات والمدفوعات", "الحركات المالية وربطها بالأذونات")
 
     parties = parties_mod.party_options()
     if not parties:
@@ -96,7 +96,7 @@ def show():
     party_ids = [row[0] for row in parties]
 
     if auth.can("add") or auth.can("edit"):
-        st.subheader("✏️ تعديل حركة مالية" if payment else "💵 تسجيل حركة مالية")
+        ui.section("edit" if payment else "add_card", "تعديل حركة مالية" if payment else "تسجيل حركة مالية")
 
         col1, col2, col3 = st.columns(3)
         with col1:
@@ -148,7 +148,7 @@ def show():
 
         col1, col2 = st.columns([1, 1])
         with col1:
-            save = st.button("💾 حفظ التعديل" if payment else "💾 حفظ الحركة", type="primary", key=f"pay_save_{suffix}")
+            save = st.button("حفظ التعديل" if payment else "حفظ الحركة", type="primary", key=f"pay_save_{suffix}")
         with col2:
             cancel = st.button("إلغاء التعديل", key=f"pay_cancel_{suffix}") if payment else False
 
@@ -166,7 +166,7 @@ def show():
                 db.log_action(auth.current_user()["username"], "تعديل حركة مالية", f"{selected_party} {amount}")
                 st.session_state.pop("edit_payment_id", None)
                 st.session_state["pay_form_gen"] = generation + 1
-                st.success("تم تحديث الحركة المالية ✅")
+                st.success("تم تحديث الحركة المالية")
                 st.rerun()
             else:
                 auth.require("add")
@@ -175,15 +175,15 @@ def show():
                                username=auth.current_user()["username"])
                 db.log_action(auth.current_user()["username"], "تسجيل حركة مالية", f"{selected_party} {amount}")
                 st.session_state["pay_form_gen"] = generation + 1
-                st.success("تم حفظ الحركة المالية بنجاح ✅")
+                st.success("تم حفظ الحركة المالية بنجاح")
                 st.rerun()
     else:
         st.caption("لديك صلاحية مشاهدة فقط.")
 
     st.divider()
-    st.subheader("📋 الحركات المالية المسجلة")
+    ui.section("table_rows", "الحركات المالية المسجلة")
 
-    with st.expander("🔎 بحث وتصفية", expanded=False):
+    with st.expander("بحث وتصفية", expanded=False):
         col1, col2, col3 = st.columns(3)
         with col1:
             filter_party = st.selectbox("الطرف", ["الكل"] + party_names, key="pay_filter_party")
@@ -222,7 +222,7 @@ def show():
     paid = sum(float(r["amount"] or 0) for r in rows if r["payment_type"] == constants.PAY_PAID)
     st.caption(f"عدد الحركات: {len(rows)} — إجمالي المستلم: {ui.money(received)} — إجمالي المدفوع: {ui.money(paid)}")
 
-    with st.expander("✏️ تعديل أو حذف حركة"):
+    with st.expander("تعديل أو حذف حركة"):
         labels = {
             f"{ui.fmt_date(row['payment_date'])} — {row['party_name']} — "
             f"{constants.PAY_LABELS.get(row['payment_type'], row['payment_type'])} — {ui.money(row['amount'])}": row["id"]
@@ -232,13 +232,13 @@ def show():
         payment_id = labels[choice]
         col1, col2 = st.columns(2)
         with col1:
-            if st.button("✏️ تعديل", key="pay_edit_btn"):
+            if st.button("تعديل", key="pay_edit_btn"):
                 st.session_state["edit_payment_id"] = payment_id
                 st.rerun()
         with col2:
-            if st.button("🗑️ حذف", key="pay_delete_btn"):
+            if st.button("حذف", key="pay_delete_btn"):
                 auth.require("delete", "الحذف يحتاج صلاحية مدير النظام.")
                 delete_payment(payment_id)
                 db.log_action(auth.current_user()["username"], "حذف حركة مالية", choice)
-                st.success("تم حذف الحركة المالية ✅")
+                st.success("تم حذف الحركة المالية")
                 st.rerun()

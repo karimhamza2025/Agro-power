@@ -89,7 +89,7 @@ def delete_product(product_id):
 def _form(product=None):
     editing = product is not None
     with st.form("product_form"):
-        st.subheader("✏️ تعديل صنف" if editing else "➕ إضافة صنف")
+        ui.section("edit" if editing else "add_box", "تعديل صنف" if editing else "إضافة صنف")
         col1, col2, col3 = st.columns([2, 1, 1])
         with col1:
             name = st.text_input("اسم الصنف", value=(product["name"] if editing else ""))
@@ -111,7 +111,7 @@ def _form(product=None):
 
         col_save, col_cancel = st.columns(2)
         with col_save:
-            submitted = st.form_submit_button("💾 حفظ التعديل" if editing else "💾 حفظ", type="primary")
+            submitted = st.form_submit_button("حفظ التعديل" if editing else "حفظ", type="primary")
         with col_cancel:
             cancelled = st.form_submit_button("إلغاء") if editing else False
 
@@ -131,17 +131,17 @@ def _form(product=None):
             update_product(product["id"], name, unit, opening, notes)
             db.log_action(auth.current_user()["username"], "تعديل صنف", name)
             st.session_state.pop("edit_product_id", None)
-            st.success("تم تحديث الصنف ✅")
+            st.success("تم تحديث الصنف")
         else:
             auth.require("add")
             create_product(name, unit, opening, notes)
             db.log_action(auth.current_user()["username"], "إضافة صنف", name)
-            st.success("تم حفظ الصنف بنجاح ✅")
+            st.success("تم حفظ الصنف بنجاح")
         st.rerun()
 
 
 def show():
-    st.header("📦 الأصناف")
+    ui.page_header("inventory_2", "الأصناف", "البيانات وأرصدة المخزون")
 
     edit_id = st.session_state.get("edit_product_id")
     product = get_product(edit_id) if edit_id else None
@@ -154,7 +154,7 @@ def show():
         st.caption("لديك صلاحية مشاهدة فقط.")
 
     st.divider()
-    st.subheader("📋 الأصناف المسجلة")
+    ui.section("table_rows", "الأصناف المسجلة")
 
     col1, col2 = st.columns([2, 1])
     with col1:
@@ -194,28 +194,28 @@ def show():
     )
     st.caption(f"عدد الأصناف: {len(rows)}")
 
-    with st.expander("✏️ تعديل أو حذف صنف"):
+    with st.expander("تعديل أو حذف صنف"):
         names = {f"{row['name']} ({row['unit']})": row["id"] for row in rows}
         choice = st.selectbox("اختر الصنف", list(names.keys()), key="product_manage_choice")
         product_id = names[choice]
         col1, col2, col3 = st.columns(3)
         with col1:
-            if st.button("✏️ تعديل", key="product_edit_btn"):
+            if st.button("تعديل", key="product_edit_btn"):
                 st.session_state["edit_product_id"] = product_id
                 st.rerun()
         with col2:
-            if st.button("🚫 إيقاف / تنشيط", key="product_toggle_btn"):
+            if st.button("إيقاف / تنشيط", key="product_toggle_btn"):
                 auth.require("edit", "الإيقاف يحتاج صلاحية تعديل.")
                 current = get_product(product_id)
                 set_active(product_id, not current["is_active"])
                 db.log_action(auth.current_user()["username"], "تغيير حالة صنف", choice)
                 st.rerun()
         with col3:
-            if st.button("🗑️ حذف", key="product_delete_btn"):
+            if st.button("حذف", key="product_delete_btn"):
                 auth.require("delete", "الحذف يحتاج صلاحية مدير النظام.")
                 if delete_product(product_id):
                     db.log_action(auth.current_user()["username"], "حذف صنف", choice)
-                    st.success("تم حذف الصنف ✅")
+                    st.success("تم حذف الصنف")
                     st.rerun()
                 else:
                     st.error("لا يمكن حذف صنف مستخدم في أذونات. استخدم الإيقاف بدلاً من الحذف.")

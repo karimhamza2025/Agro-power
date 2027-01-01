@@ -156,7 +156,8 @@ def _setup_code():
 
 
 def _first_run():
-    st.markdown("### 👋 أول تشغيل - إنشاء حساب المدير")
+    import ui as _ui
+    _ui.section("person_add", "أول تشغيل — إنشاء حساب المدير")
     st.info(
         "لا يوجد أي مستخدم في قاعدة البيانات بعد. "
         "أدخل كود الإعداد (SETUP_CODE) الذي وضعته في إعدادات Streamlit، "
@@ -177,7 +178,7 @@ def _first_run():
         full_name = st.text_input("الاسم الظاهر")
         password = st.text_input("كلمة المرور", type="password")
         confirm = st.text_input("تأكيد كلمة المرور", type="password")
-        submitted = st.form_submit_button("🚀 إنشاء الحساب وبدء الاستخدام", type="primary")
+        submitted = st.form_submit_button("إنشاء الحساب وبدء الاستخدام", type="primary")
 
     if not submitted:
         return
@@ -201,12 +202,13 @@ def _first_run():
     user_id = create_user(username, password, ROLE_ADMIN, full_name or username)
     db.log_action(username, "إنشاء حساب المدير", "أول تشغيل")
     _login({"id": user_id, "username": username.strip(), "full_name": full_name, "role": ROLE_ADMIN})
-    st.success("تم إنشاء حساب المدير بنجاح ✅")
+    st.success("تم إنشاء حساب المدير بنجاح")
     st.rerun()
 
 
 def _login_form():
-    st.markdown("### 🔐 تسجيل الدخول")
+    import ui as _ui
+    _ui.section("lock", "تسجيل الدخول")
     with st.form("login_form"):
         username = st.text_input("اسم المستخدم")
         password = st.text_input("كلمة المرور", type="password")
@@ -223,10 +225,18 @@ def _login_form():
 
 
 def login_screen():
-    col1, col2, col3 = st.columns([1, 2, 1])
+    col1, col2, col3 = st.columns([1, 1.5, 1])
     with col2:
-        st.markdown("## 🚢 AGRO POWER")
-        st.caption("برنامج إدارة الأذونات والحسابات")
+        st.markdown(
+            '<div style="text-align:center;margin:8px 0 18px">'
+            '<div style="width:64px;height:64px;border-radius:20px;margin:0 auto 12px;'
+            'display:grid;place-items:center;background:linear-gradient(135deg,#0d7a70,#16a394);'
+            'color:#fff;font-weight:700;font-size:22px;box-shadow:0 10px 24px rgba(13,122,112,.35)">AP</div>'
+            '<div style="font-size:1.6rem;font-weight:700;color:#0f172a;letter-spacing:.02em">AGRO POWER</div>'
+            '<div style="font-size:.9rem;color:#6b7688;margin-top:4px">برنامج إدارة الأذونات والحسابات</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
         try:
             count = users_count()
         except Exception as exc:

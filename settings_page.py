@@ -23,13 +23,13 @@ TABLES = [
 
 
 def _change_own_password():
-    st.subheader("🔑 تغيير كلمة المرور")
+    ui.section("lock", "تغيير كلمة المرور")
     user = auth.current_user()
     with st.form("change_password"):
         current = st.text_input("كلمة المرور الحالية", type="password")
         new = st.text_input("كلمة المرور الجديدة", type="password")
         confirm = st.text_input("تأكيد كلمة المرور الجديدة", type="password")
-        submitted = st.form_submit_button("💾 تغيير كلمة المرور", type="primary")
+        submitted = st.form_submit_button("تغيير كلمة المرور", type="primary")
 
     if submitted:
         stored = auth.find_user(user["username"])
@@ -42,11 +42,11 @@ def _change_own_password():
         else:
             auth.set_password(user["id"], new)
             db.log_action(user["username"], "تغيير كلمة المرور")
-            st.success("تم تغيير كلمة المرور ✅")
+            st.success("تم تغيير كلمة المرور")
 
 
 def _users_tab():
-    st.subheader("👥 المستخدمون")
+    ui.section("group", "المستخدمون")
     rows = auth.get_users()
     st.dataframe(
         pd.DataFrame([
@@ -61,7 +61,7 @@ def _users_tab():
         hide_index=True,
     )
 
-    with st.expander("➕ إضافة مستخدم"):
+    with st.expander("إضافة مستخدم"):
         with st.form("add_user"):
             username = st.text_input("اسم المستخدم")
             full_name = st.text_input("الاسم")
@@ -78,10 +78,10 @@ def _users_tab():
             else:
                 auth.create_user(username, password, role, full_name)
                 db.log_action(auth.current_user()["username"], "إضافة مستخدم", username)
-                st.success("تمت إضافة المستخدم ✅")
+                st.success("تمت إضافة المستخدم")
                 st.rerun()
 
-    with st.expander("✏️ تعديل مستخدم"):
+    with st.expander("تعديل مستخدم"):
         labels = {f"{row[1]} ({auth.ROLE_LABELS.get(row[3], row[3])})": row[0] for row in rows}
         choice = st.selectbox("اختر المستخدم", list(labels.keys()), key="user_manage_choice")
         user_id = labels[choice]
@@ -93,24 +93,24 @@ def _users_tab():
 
         col1, col2, col3 = st.columns(3)
         with col1:
-            if st.button("💾 حفظ الصلاحية", key="user_save_role"):
+            if st.button("حفظ الصلاحية", key="user_save_role"):
                 if user_id == auth.current_user()["id"] and role != auth.ROLE_ADMIN:
                     st.error("لا يمكنك تغيير صلاحيتك أنت. اطلب من مدير آخر.")
                 else:
                     auth.set_role(user_id, role)
                     db.log_action(auth.current_user()["username"], "تغيير صلاحية مستخدم", choice)
-                    st.success("تم تحديث الصلاحية ✅")
+                    st.success("تم تحديث الصلاحية")
                     st.rerun()
         with col2:
-            if st.button("🔑 تعيين كلمة المرور", key="user_save_pass"):
+            if st.button("تعيين كلمة المرور", key="user_save_pass"):
                 if len(new_password) < 6:
                     st.error("كلمة المرور يجب أن تكون 6 حروف على الأقل.")
                 else:
                     auth.set_password(user_id, new_password)
                     db.log_action(auth.current_user()["username"], "تعيين كلمة مرور مستخدم", choice)
-                    st.success("تم تعيين كلمة المرور ✅")
+                    st.success("تم تعيين كلمة المرور")
         with col3:
-            if st.button("🚫 إيقاف / تنشيط", key="user_toggle"):
+            if st.button("إيقاف / تنشيط", key="user_toggle"):
                 if user_id == auth.current_user()["id"]:
                     st.error("لا يمكنك إيقاف حسابك أنت.")
                 else:
@@ -122,9 +122,9 @@ def _users_tab():
 
 
 def _backup_tab():
-    st.subheader("💾 نسخة احتياطية من كل البيانات")
+    ui.section("backup", "نسخة احتياطية من كل البيانات")
     st.caption("ملف Excel به ورقة لكل جدول. احتفظ به على جهازك، ويمكن فتحه بأي برنامج Excel.")
-    if st.button("📦 تجهيز النسخة الاحتياطية", type="primary"):
+    if st.button("تجهيز النسخة الاحتياطية", type="primary"):
         sheets = []
         for table, label, columns in TABLES:
             try:
@@ -137,7 +137,7 @@ def _backup_tab():
 
     if st.session_state.get("backup_bytes"):
         st.download_button(
-            "⬇️ تحميل النسخة الاحتياطية",
+            "تحميل النسخة الاحتياطية",
             data=st.session_state["backup_bytes"],
             file_name="agro_power_backup.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -145,7 +145,7 @@ def _backup_tab():
 
 
 def _audit_tab():
-    st.subheader("📝 سجل النشاط")
+    ui.section("history", "سجل النشاط")
     rows = db.query(
         "SELECT ts, username, action, details FROM audit_log ORDER BY id DESC LIMIT 200"
     )
@@ -167,7 +167,7 @@ def _audit_tab():
 
 
 def _info_tab():
-    st.subheader("ℹ️ معلومات النظام")
+    ui.section("info", "معلومات النظام")
     try:
         dsn = db.get_dsn()
         parsed = urlparse(dsn)
@@ -178,7 +178,7 @@ def _info_tab():
     except Exception as exc:
         st.error(f"لا يمكن قراءة إعداد الاتصال: {exc}")
 
-    st.write(f"**حالة الاتصال:** {'متصلة ✅' if db.health() else 'غير متصلة ❌'}")
+    st.write(f"**حالة الاتصال:** {'متصلة' if db.health() else 'غير متصلة ❌'}")
 
     counts = []
     for table, label, _ in TABLES:
@@ -194,12 +194,12 @@ def _info_tab():
 
 
 def show():
-    st.header("⚙️ الإعدادات")
+    ui.page_header("settings", "الإعدادات", "المستخدمون والنسخة الاحتياطية")
     user = auth.current_user()
     st.caption(f"أنت مسجل الدخول باسم: {user['username']} — {auth.ROLE_LABELS.get(user['role'], user['role'])}")
 
     if auth.is_admin():
-        tabs = st.tabs(["🔑 حسابي", "👥 المستخدمون", "💾 النسخة الاحتياطية", "📝 سجل النشاط", "ℹ️ النظام"])
+        tabs = st.tabs(["حسابي", "المستخدمون", "النسخة الاحتياطية", "سجل النشاط", "النظام"])
         with tabs[0]:
             _change_own_password()
         with tabs[1]:

@@ -13,7 +13,7 @@ import ui
 
 def show():
     user = auth.current_user()
-    st.header("📊 الرئيسية")
+    ui.page_header("dashboard", "الرئيسية", "ملخص سريع لحركة الشركة")
     st.caption(f"أهلاً {user['full_name']} — {auth.ROLE_LABELS.get(user['role'], user['role'])}")
 
     party_rows = parties_mod.list_parties(active_only=True)
@@ -46,7 +46,7 @@ def show():
     col_left, col_right = st.columns([3, 2])
 
     with col_left:
-        st.subheader("🧾 آخر الأذونات")
+        ui.section("receipt_long", "آخر الأذونات")
         rows = db.query(
             "SELECT t.transaction_date, t.permission_number, t.transaction_type, p.name, "
             "COALESCE(SUM(ti.value), 0) AS total "
@@ -74,7 +74,7 @@ def show():
             st.info("لا توجد أذونات مسجلة بعد. ابدأ من صفحة الوارد أو الصادر.")
 
     with col_right:
-        st.subheader("📦 أصناف تحتاج متابعة")
+        ui.section("inventory_2", "أصناف تحتاج متابعة")
         low = [row for row in product_rows if float(row["stock"] or 0) <= 0]
         if low:
             st.dataframe(
@@ -86,9 +86,9 @@ def show():
             )
             st.caption("أصناف رصيدها صفر أو أقل.")
         else:
-            st.success("كل الأصناف لها رصيد متاح ✅")
+            st.success("كل الأصناف لها رصيد متاح")
 
-        st.subheader("👥 أعلى الأرصدة")
+        ui.section("groups", "أعلى الأرصدة")
         top = sorted(party_rows, key=lambda row: -abs(float(row["balance"] or 0)))[:6]
         if top:
             st.dataframe(

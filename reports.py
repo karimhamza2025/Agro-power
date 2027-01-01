@@ -80,7 +80,7 @@ def _movements(party_id, start_date, end_date):
 
 
 def account_statement():
-    st.subheader("💰 كشف حساب")
+    ui.section("receipt_long", "كشف حساب")
 
     rows = parties_mod.list_parties(active_only=False)
     if not rows:
@@ -172,7 +172,7 @@ def account_statement():
 
 
 def product_movement():
-    st.subheader("📦 حركة الأصناف")
+    ui.section("inventory_2", "حركة الأصناف")
 
     rows = products_mod.list_products(active_only=False)
     if not rows:
@@ -256,8 +256,8 @@ def product_movement():
 
 
 def show():
-    st.header("📋 التقارير")
-    tab1, tab2 = st.tabs(["💰 كشف حساب", "📦 حركة الأصناف"])
+    ui.page_header("description", "التقارير", "كشوف الحسابات وحركة الأصناف")
+    tab1, tab2 = st.tabs(["كشف حساب", "حركة الأصناف"])
     with tab1:
         account_statement()
     with tab2:

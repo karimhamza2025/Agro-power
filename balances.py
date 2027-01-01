@@ -11,7 +11,7 @@ import ui
 
 
 def stock_tab():
-    st.subheader("📦 أرصدة المخزون")
+    ui.section("inventory_2", "أرصدة المخزون")
     rows = products_mod.list_products(active_only=True)
 
     if not rows:
@@ -56,7 +56,7 @@ def stock_tab():
 
 
 def parties_tab():
-    st.subheader("👥 أرصدة العملاء والموردين")
+    ui.section("groups", "أرصدة العملاء والموردين")
     rows = parties_mod.list_parties(active_only=True)
 
     if not rows:
@@ -100,8 +100,8 @@ def parties_tab():
 
 
 def show():
-    st.header("📈 الأرصدة")
-    tab1, tab2 = st.tabs(["📦 المخزون", "👥 العملاء والموردين"])
+    ui.page_header("monitoring", "الأرصدة", "المخزون وأرصدة الحسابات")
+    tab1, tab2 = st.tabs(["المخزون", "العملاء والموردون"])
     with tab1:
         stock_tab()
     with tab2:

@@ -135,7 +135,7 @@ def _basket(transaction_type, products):
         st.session_state[basket_key] = []
     basket = st.session_state[basket_key]
 
-    st.subheader("📦 أصناف الإذن")
+    ui.section("inventory_2", "أصناف الإذن")
     product_map = {f"{row[1]} ({row[2]})": (row[0], row[1], row[2]) for row in products}
     labels = list(product_map.keys())
 
@@ -149,7 +149,7 @@ def _basket(transaction_type, products):
 
     st.caption(f"قيمة الصنف: {ui.money((quantity or 0) * (price or 0))}")
 
-    if st.button("➕ إضافة الصنف للإذن", key=f"add_item_{transaction_type}"):
+    if st.button("إضافة الصنف", key=f"add_item_{transaction_type}"):
         if quantity <= 0:
             st.error("من فضلك أدخل كمية أكبر من صفر.")
         else:
@@ -186,18 +186,23 @@ def _basket(transaction_type, products):
                 f"القيمة: {ui.money(item['value'])}"
             )
         with col2:
-            if st.button("🗑️", key=f"del_item_{transaction_type}_{index}"):
+            if st.button("حذف", key=f"del_item_{transaction_type}_{index}"):
                 basket.pop(index)
                 st.session_state[basket_key] = basket
                 st.rerun()
         total += float(item["value"])
 
-    st.markdown(f"### 💰 إجمالي الإذن: {ui.money(total)}")
+    st.markdown(f"### إجمالي الإذن: {ui.money(total)}")
     return total
 
 
 def show(transaction_type):
-    st.header(constants.T_LABELS.get(transaction_type, transaction_type))
+    is_in = transaction_type == constants.T_IN
+    ui.page_header(
+        "arrow_downward" if is_in else "arrow_upward",
+        constants.T_LABELS.get(transaction_type, transaction_type),
+        "أذونات إدخال الأصناف" if is_in else "أذونات خروج الأصناف",
+    )
 
     parties = parties_mod.party_options()
     products = products_mod.product_options()
@@ -239,9 +244,9 @@ def show(transaction_type):
     party_ids = [row[0] for row in parties]
 
     if permit:
-        st.info(f"✏️ أنت تعدّل إذن رقم **{permit['permission_number']}** — بعد الحفظ سيتم تحديث البيانات.")
+        st.info(f"أنت تعدّل إذن رقم **{permit['permission_number']}** — بعد الحفظ سيتم تحديث البيانات.")
 
-    st.subheader("🧾 بيانات الإذن")
+    ui.section("receipt_long", "بيانات الإذن")
     col1, col2, col3 = st.columns([2, 1, 1])
     with col1:
         party_index = party_ids.index(permit["party_id"]) if permit and permit["party_id"] in party_ids else 0
@@ -275,7 +280,7 @@ def show(transaction_type):
 
     col_save, col_cancel = st.columns([2, 1])
     with col_save:
-        if st.button("💾 حفظ الإذن" if not permit else "💾 حفظ التعديل", type="primary", key=f"save_tx_{suffix}"):
+        if st.button("حفظ الإذن" if not permit else "حفظ التعديل", type="primary", key=f"save_tx_{suffix}"):
             basket = st.session_state.get(basket_key, [])
             if not permission_number.strip():
                 st.error("من فضلك أدخل رقم الإذن.")
@@ -292,7 +297,7 @@ def show(transaction_type):
                     st.session_state.pop("basket_loaded_for", None)
                     st.session_state[basket_key] = []
                     st.session_state["tx_form_gen"] = generation + 1
-                    st.success("تم تحديث الإذن ✅")
+                    st.success("تم تحديث الإذن")
                 else:
                     auth.require("add")
                     create_permit(permit_date, permission_number.strip(), transaction_type, party_id,
@@ -301,7 +306,7 @@ def show(transaction_type):
                     db.log_action(auth.current_user()["username"], "حفظ إذن", permission_number)
                     st.session_state[basket_key] = []
                     st.session_state["tx_form_gen"] = generation + 1
-                    st.success("تم حفظ الإذن بالكامل ✅")
+                    st.success("تم حفظ الإذن بالكامل")
                 st.rerun()
     with col_cancel:
         if permit and st.button("إلغاء التعديل", key=f"cancel_tx_{suffix}"):
@@ -311,9 +316,9 @@ def show(transaction_type):
             st.rerun()
 
     st.divider()
-    st.subheader("📋 الأذونات المسجلة")
+    ui.section("table_rows", "الأذونات المسجلة")
 
-    with st.expander("🔎 بحث وتصفية", expanded=False):
+    with st.expander("بحث وتصفية", expanded=False):
         col1, col2, col3 = st.columns(3)
         with col1:
             search = st.text_input("بحث برقم الإذن أو الطرف", key=f"tx_search_{transaction_type}")
@@ -351,7 +356,7 @@ def show(transaction_type):
     )
     st.caption(f"عدد الأذونات: {len(permits)} — الإجمالي: {ui.money(sum(float(r['total'] or 0) for r in permits))}")
 
-    with st.expander("🖨️ عرض / تعديل / حذف إذن"):
+    with st.expander("عرض أو تعديل أو حذف إذن"):
         labels = {
             f"{row['permission_number']} — {ui.fmt_date(row['transaction_date'])} — {row['party_name']} — {ui.money(row['total'])}": row["id"]
             for row in permits
@@ -362,7 +367,7 @@ def show(transaction_type):
 
         col1, col2, col3 = st.columns(3)
         with col1:
-            if st.button("✏️ تعديل", key=f"tx_edit_btn_{transaction_type}"):
+            if st.button("تعديل", key=f"tx_edit_btn_{transaction_type}"):
                 st.session_state["edit_tx_id"] = permit_id
                 st.session_state["basket_loaded_for"] = None
                 st.rerun()
@@ -370,19 +375,19 @@ def show(transaction_type):
             pdf_bytes = permit_pdf(permit_full) if permit_full else None
             if pdf_bytes:
                 st.download_button(
-                    "🖨️ تحميل الإذن PDF",
+                    "تحميل الإذن PDF",
                     data=pdf_bytes,
                     file_name=f"permit_{permit_full['permission_number']}.pdf",
                     mime="application/pdf",
                     key=f"tx_pdf_{transaction_type}",
                 )
         with col3:
-            if st.button("🗑️ حذف", key=f"tx_delete_btn_{transaction_type}"):
+            if st.button("حذف", key=f"tx_delete_btn_{transaction_type}"):
                 auth.require("delete", "الحذف يحتاج صلاحية مدير النظام.")
                 delete_permit(permit_id)
                 db.log_action(auth.current_user()["username"], "حذف إذن", choice)
                 st.session_state.pop("edit_tx_id", None)
-                st.success("تم حذف الإذن ✅")
+                st.success("تم حذف الإذن")
                 st.rerun()
 
         if permit_full:

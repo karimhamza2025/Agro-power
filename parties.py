@@ -112,7 +112,7 @@ def delete_party(party_id):
 def _form(party=None):
     editing = party is not None
     with st.form("party_form"):
-        st.subheader("✏️ تعديل حساب" if editing else "➕ إضافة عميل / مورد")
+        ui.section("edit" if editing else "person_add", "تعديل حساب" if editing else "إضافة عميل أو مورد")
         col1, col2 = st.columns(2)
         with col1:
             name = st.text_input("الاسم", value=(party["name"] if editing else ""))
@@ -126,7 +126,7 @@ def _form(party=None):
 
         col_save, col_cancel = st.columns([1, 1])
         with col_save:
-            submitted = st.form_submit_button("💾 حفظ التعديل" if editing else "💾 حفظ", type="primary")
+            submitted = st.form_submit_button("حفظ التعديل" if editing else "حفظ", type="primary")
         with col_cancel:
             cancelled = st.form_submit_button("إلغاء") if editing else False
 
@@ -143,17 +143,17 @@ def _form(party=None):
             update_party(party["id"], name, party_type, phone, address, notes)
             db.log_action(auth.current_user()["username"], "تعديل حساب", name)
             st.session_state.pop("edit_party_id", None)
-            st.success("تم تحديث البيانات ✅")
+            st.success("تم تحديث البيانات")
         else:
             auth.require("add")
             create_party(name, party_type, phone, address, notes)
             db.log_action(auth.current_user()["username"], "إضافة حساب", name)
-            st.success("تم حفظ البيانات بنجاح ✅")
+            st.success("تم حفظ البيانات بنجاح")
         st.rerun()
 
 
 def show():
-    st.header("👥 العملاء والموردين")
+    ui.page_header("groups", "العملاء والموردون", "بيانات الحسابات وأرصدتها")
 
     edit_id = st.session_state.get("edit_party_id")
     party = get_party(edit_id) if edit_id else None
@@ -166,7 +166,7 @@ def show():
         st.caption("لديك صلاحية مشاهدة فقط.")
 
     st.divider()
-    st.subheader("📋 الحسابات المسجلة")
+    ui.section("table_rows", "الحسابات المسجلة")
 
     col1, col2 = st.columns([2, 1])
     with col1:
@@ -204,28 +204,28 @@ def show():
     total = sum(float(row["balance"] or 0) for row in rows)
     st.caption(f"عدد الحسابات: {len(rows)} — صافي الأرصدة: {ui.money(total)}")
 
-    with st.expander("✏️ تعديل أو حذف حساب"):
+    with st.expander("تعديل أو حذف حساب"):
         names = {f"{row['name']} — {row['party_type']}": row["id"] for row in rows}
         choice = st.selectbox("اختر الحساب", list(names.keys()), key="party_manage_choice")
         party_id = names[choice]
         col1, col2, col3 = st.columns(3)
         with col1:
-            if st.button("✏️ تعديل", key="party_edit_btn"):
+            if st.button("تعديل", key="party_edit_btn"):
                 st.session_state["edit_party_id"] = party_id
                 st.rerun()
         with col2:
-            if st.button("🚫 إيقاف / تنشيط", key="party_toggle_btn"):
+            if st.button("إيقاف / تنشيط", key="party_toggle_btn"):
                 auth.require("edit", "الإيقاف يحتاج صلاحية تعديل.")
                 current = get_party(party_id)
                 set_active(party_id, not current["is_active"])
                 db.log_action(auth.current_user()["username"], "تغيير حالة حساب", choice)
                 st.rerun()
         with col3:
-            if st.button("🗑️ حذف", key="party_delete_btn"):
+            if st.button("حذف", key="party_delete_btn"):
                 auth.require("delete", "الحذف يحتاج صلاحية مدير النظام.")
                 if delete_party(party_id):
                     db.log_action(auth.current_user()["username"], "حذف حساب", choice)
-                    st.success("تم حذف الحساب ✅")
+                    st.success("تم حذف الحساب")
                     st.rerun()
                 else:
                     st.error("لا يمكن حذف حساب عليه أذونات أو حركات مالية. استخدم الإيقاف بدلاً من الحذف.")
