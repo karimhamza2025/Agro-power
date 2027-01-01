@@ -10,6 +10,7 @@ import balances
 import constants
 import dashboard
 import db
+import importer
 import parties
 import payments
 import products
@@ -56,6 +57,8 @@ elif page == "balances":
     balances.show()
 elif page == "reports":
     reports.show()
+elif page == "import":
+    importer.show()
 elif page == "settings":
     settings_page.show()
 else:

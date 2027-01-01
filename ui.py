@@ -58,6 +58,7 @@ MENU = [
     ("payments", "الواردات والمدفوعات", "card"),
     ("balances", "الأرصدة", "chart"),
     ("reports", "التقارير", "file"),
+    ("import", "استيراد البيانات", "upload"),
     ("settings", "الإعدادات", "gear"),
 ]
 

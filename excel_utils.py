@@ -69,3 +69,78 @@ def multi_sheet_xlsx(sheets):
     buffer = io.BytesIO()
     workbook.save(buffer)
     return buffer.getvalue()
+
+
+def template_xlsx(sheet_name, headers, examples=None):
+    """نموذج فارغ للاستيراد: صف عناوين + سطر مثال."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = (sheet_name or "نموذج")[:31]
+    sheet.sheet_view.rightToLeft = True
+
+    for index, header in enumerate(headers, start=1):
+        cell = sheet.cell(row=1, column=index, value=header)
+        cell.fill = HEADER_FILL
+        cell.font = HEADER_FONT
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+        cell.border = BORDER
+
+    for offset, row in enumerate(examples or [], start=2):
+        for index, value in enumerate(row, start=1):
+            cell = sheet.cell(row=offset, column=index, value=value)
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+            cell.border = BORDER
+
+    for index, header in enumerate(headers, start=1):
+        width = max(14, min(34, len(str(header)) + 8))
+        sheet.column_dimensions[get_column_letter(index)].width = width
+
+    sheet.freeze_panes = "A2"
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
+
+
+def workbook_template(sheets, notes_title="طريقة الاستخدام", notes_headers=None, notes_rows=None):
+    """نموذج متعدد الأوراق: كل ورقة عناوين + سطر مثال، وورقة أخيرة فيها الشرح."""
+    workbook = Workbook()
+    workbook.remove(workbook.active)
+    for name, headers, example in sheets:
+        sheet = workbook.create_sheet(title=str(name)[:31])
+        sheet.sheet_view.rightToLeft = True
+        for index, header in enumerate(headers, start=1):
+            cell = sheet.cell(row=1, column=index, value=header)
+            cell.fill = HEADER_FILL
+            cell.font = HEADER_FONT
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            cell.border = BORDER
+        for index, value in enumerate(example or [], start=1):
+            cell = sheet.cell(row=2, column=index, value=value)
+            cell.font = Font(color="9AA3AF", italic=True)
+            cell.alignment = Alignment(horizontal="right", vertical="center")
+            cell.border = BORDER
+        for index, header in enumerate(headers, start=1):
+            sheet.column_dimensions[get_column_letter(index)].width = max(14, min(34, len(str(header)) + 8))
+        sheet.freeze_panes = "A2"
+
+    if notes_headers and notes_rows:
+        notes = workbook.create_sheet(title=notes_title[:31])
+        notes.sheet_view.rightToLeft = True
+        for index, header in enumerate(notes_headers, start=1):
+            cell = notes.cell(row=1, column=index, value=header)
+            cell.fill = HEADER_FILL
+            cell.font = HEADER_FONT
+            cell.alignment = Alignment(horizontal="center", vertical="center")
+            cell.border = BORDER
+        for offset, row in enumerate(notes_rows, start=2):
+            for index, value in enumerate(row, start=1):
+                cell = notes.cell(row=offset, column=index, value=value)
+                cell.alignment = Alignment(horizontal="right", vertical="top", wrap_text=True)
+                cell.border = BORDER
+        for index, width in enumerate([18, 22, 10, 60], start=1):
+            notes.column_dimensions[get_column_letter(index)].width = width
+        notes.freeze_panes = "A2"
+
+    buffer = io.BytesIO()
+    workbook.save(buffer)
+    return buffer.getvalue()
